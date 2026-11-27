@@ -1,0 +1,28 @@
+{
+  "files": {
+    "boundary_ibge_3550308.geojson": {
+      "downloaded_utc": "2026-11-25T13:41:00+00:00",
+      "source": "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3550308?formato=application/vnd.geo%2Bjson&qualidade=maxima",
+      "bytes": 25322,
+      "sha256": "f1bdf75deb96e3f7a990387b2e74cde752ddb8e87eebe448de006e36926bb718"
+    },
+    "osm_tennis.json": {
+      "downloaded_utc": "2026-11-25T13:45:14+00:00",
+      "source": "overpass: [out:json][timeout:180];nwr[\"sport\"~\"tennis\"](-24.01,-46.83,-23.35,-46.36);out geom tags;",
+      "bytes": 455837,
+      "sha256": "e90d77f1d85575dfcafc96410e8d090a9793894619403b924a5ab2ef95e80328"
+    },
+    "osm_hardneg.json": {
+      "downloaded_utc": "2026-11-25T14:17:18+00:00",
+      "source": "overpass: [out:json][timeout:180];(way[\"leisure\"=\"pitch\"][\"sport\"!~\"tennis\"](-24.01,-46.83,-23.35,-46.36);way[\"leisure\"=\"swimming_pool\"](-24.01,-46.83,-23.35,-46.36););out center tags;",
+      "bytes": 2195143,
+      "sha256": "485f63c0c5913cde87d1761a95c2d372758bf75eeaea1bfb870d69f39609e40c"
+    },
+    "tiles_manifest.csv.gz": {
+      "downloaded_utc": "2026-11-26T20:27:14+00:00",
+      "source": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x} (zoom 18, 85803 tiles)",
+      "bytes": 3549115,
+      "sha256": "861c0e32a810ce343e47ae608944bae3232464ab62f6a8892f34906a2471819b"
+    }
+  }
+}

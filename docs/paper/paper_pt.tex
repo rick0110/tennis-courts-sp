@@ -1,0 +1,312 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{icomma}
+\usepackage{lmodern,microtype,amsmath,booktabs,graphicx,xcolor,caption,subcaption,hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\hypersetup{colorlinks,linkcolor=black,citecolor=black,urlcolor=blue!50!black}
+\captionsetup{font=small,labelfont=bf}
+\input{numbers_pt.tex}
+
+\definecolor{cdata}{HTML}{257DE0}
+\definecolor{cproc}{HTML}{F47230}
+\definecolor{chum}{HTML}{00B894}
+\definecolor{cink}{HTML}{191919}
+\tikzset{
+  stage/.style={draw=cproc,fill=cproc!8,rounded corners=2pt,align=center,font=\footnotesize,minimum height=9mm,text width=26mm,inner sep=2pt},
+  data/.style={draw=cdata,fill=cdata!7,align=center,font=\scriptsize,text width=28mm,inner sep=2pt,minimum height=7mm},
+  hum/.style={draw=chum,fill=chum!10,rounded corners=2pt,align=center,font=\footnotesize,text width=26mm,inner sep=2pt,minimum height=9mm},
+  arr/.style={-{Stealth[length=2mm]},thick,draw=cink!70},
+  wf/.style={draw=cproc,fill=cproc!8,rounded corners=2pt,align=center,font=\scriptsize,text width=22mm,minimum height=11mm,inner sep=2pt},
+  wd/.style={draw=cdata,fill=cdata!7,align=center,font=\scriptsize,text width=22mm,minimum height=11mm,inner sep=2pt},
+  wh/.style={draw=chum,fill=chum!10,rounded corners=2pt,align=center,font=\scriptsize,text width=22mm,minimum height=11mm,inner sep=2pt},
+  lane/.style={font=\footnotesize\bfseries,text=cink!70,anchor=east,align=right,text width=17mm},
+}
+
+\title{\vspace{-8mm}Contagem de quadras de tênis descobertas em São Paulo\\[2pt]
+\large rótulos fracos do OpenStreetMap, um detector de caixas orientadas e uma amostra de referência estratificada}
+\author{Richard Viana}
+\date{Novembro de 2026}
+
+\begin{document}
+\maketitle
+\vspace{-6mm}
+\begin{abstract}\noindent
+Quantas quadras de tênis descobertas existem em São Paulo? Respondemos à pergunta a partir de imagens aéreas de
+0,55\,m/px de todo o município (\AreaKm\,km$^2$). Um detector de caixas delimitadoras orientadas é treinado com rótulos
+fracos derivados do OpenStreetMap (OSM) e aplicado à cidade inteira. Como tanto os rótulos fracos quanto o detector são
+imperfeitos, o número de detecções não é usado como resposta: uma pequena amostra de referência de células anotadas
+exaustivamente, sorteada por amostragem estratificada em duas fases, calibra as detecções em uma estimativa do total
+baseada no desenho amostral. Estimamos $\hat N=\mathbf{\NHat}$ quadras de tênis descobertas (intervalo de 95\%:
+\CILo--\CIHi). A estimativa varia apenas \NRangePct\% para limiares do detector entre 0,4 e 0,7, enquanto o número bruto
+de detecções varia por um fator de \DRatio{} na mesma faixa. O estudo mostra ainda que o OSM, a fonte natural de rótulos,
+tanto omite quadras quanto registra quadras que não são visíveis, de modo que nem a contagem do OSM nem a revocação
+medida contra ele descrevem a população real.
+\end{abstract}
+
+\section{Introdução}
+Contar uma classe de objetos em um território extenso é uma pergunta comum em análise geoespacial: quantas piscinas,
+painéis solares, quadras esportivas ou construções informais tem uma cidade? Essas contagens alimentam o planejamento
+urbano, o dimensionamento de mercados e o monitoramento do uso do solo. Dois obstáculos tornam a tarefa mais difícil do
+que treinar um detector. Primeiro, dados rotulados em escala de cidade raramente existem, e fontes colaborativas como o
+OSM são incompletas e em parte desatualizadas. Segundo, os erros de um detector não são uniformes: ele perde objetos e
+produz falsos alarmes em taxas que mudam de um bairro para outro, de modo que o número de detecções é uma contagem
+enviesada cujo viés depende do limiar.
+
+Estudamos o problema para as quadras de tênis descobertas do município de São Paulo. As quadras são pequenas a
+0,55\,m/px (cerca de 62$\times$31 pixels incluindo a área de escape), aparecem em qualquer orientação e se parecem com
+outras quadras esportivas, piscinas e telhados pintados. Nossa abordagem divide o problema em dois. Um detector,
+treinado com rótulos fracos derivados do OSM, propõe quadras em toda a cidade. Uma amostra de referência de células,
+sorteadas com probabilidades de inclusão conhecidas e anotadas exaustivamente, mede então como as detecções se
+relacionam com as quadras reais, e o total é estimado a partir das detecções e da amostra em conjunto
+(Figura~\ref{fig:workflow}). O detector só precisa ordenar bem os candidatos; é o desenho estatístico que torna a
+contagem não viesada e lhe dá um intervalo.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=4mm and 4.5mm,
+    every node/.append style={execute at begin node={\hyphenpenalty=10000\relax}}]
+  \node[wd] (t1) {imagens aéreas\\+ quadras do OSM};
+  \node[wf, right=of t1] (t2) {rótulos fracos:\\caixas de\\34$\times$17\,m};
+  \node[wf, right=of t2] (t3) {divisão espacial\\em blocos de 3\,km};
+  \node[wf, right=of t3] (t4) {ajuste fino do\\YOLO11-OBB};
+  \node[wf, right=of t4] (t5) {modelo e\\limiar $\tau$\\na validação};
+  \node[lane, left=3mm of t1] {Treino do\\detector};
+  \node[wd, below=9mm of t1] (c1) {cidade inteira\\\Chips{} recortes};
+  \node[wf, right=of c1] (c2) {detecção};
+  \node[wf, right=of c2] (c3) {remoção de\\duplicatas\\e filtros};
+  \node[wd, right=of c3] (c4) {detecções com\\confiança $\ge\tau$};
+  \node[wf, right=of c4, draw=cink, fill=yellow!15] (c5) {estimador da\\contagem $\hat N$\\e IC de 95\%};
+  \node[lane, left=3mm of c1] {Inferência\\na cidade};
+  \node[wd, below=9mm of c1] (r1) {células nunca\\usadas no treino};
+  \node[wf, right=of r1] (r2) {amostragem\\estratificada em\\duas fases (A--D)};
+  \node[wh, right=of r2] (r3) {anotação exaustiva\\às cegas};
+  \node[wh, right=of r3] (r4) {segunda análise\\dos pontos incertos};
+  \node[wd, right=of r4] (r5) {$y_i$, $d_i$, $w_i$\\por célula sorteada};
+  \node[lane, left=3mm of r1] {Amostra de\\referência};
+  \foreach \a/\b in {t1/t2,t2/t3,t3/t4,t4/t5,c1/c2,c2/c3,c3/c4,c4/c5,r1/r2,r2/r3,r3/r4} \draw[arr] (\a) -- (\b);
+  \draw[arr] (t5.south) -- ++(0,-3mm) -| (c2.north);
+  \draw[arr] (r4) -- (r5);
+  \draw[arr] (r5) -- (c5);
+  \draw[arr, dashed] (c3.south) -- ++(0,-3.5mm) -| ([xshift=-5mm]r5.north);
+\end{tikzpicture}
+\caption{Fluxo de trabalho. O detector é treinado com rótulos fracos do OSM e aplicado à cidade inteira. Uma amostra
+estratificada de células nunca usadas no treino é anotada exaustivamente; em cada célula sorteada, as quadras anotadas
+$y_i$ são comparadas com as detecções $d_i$ (seta tracejada), e o estimador combina essas informações com as detecções de
+toda a cidade.}
+\label{fig:workflow}
+\end{figure}
+
+\section{Trabalhos relacionados}
+A detecção de objetos orientados em imagens aéreas foi popularizada pelo benchmark DOTA~\cite{dota}, cujas categorias
+incluem quadras de tênis; detectores de estágio único da família YOLO oferecem hoje variantes de caixas orientadas
+pré-treinadas nele~\cite{yolo11}. O OSM é amplamente usado como fonte de rótulos fracos ou ruidosos para segmentação e
+detecção em sensoriamento remoto, ao custo de omissões e de desalinhamento dos rótulos. Combinar um classificador rápido
+e imperfeito aplicado a toda a população com uma pequena amostra probabilística medida com cuidado é o cenário da
+estimação assistida por modelo em amostragem~\cite{sarndal}, também padrão na estimação de áreas em sensoriamento
+remoto, em que contagens de mapas são corrigidas com amostras de referência. Aplicamos essa ideia à contagem de objetos
+em vez de áreas.
+
+\section{Dados}
+A área de estudo é o município de São Paulo, definido pelo limite oficial do Instituto Brasileiro de Geografia e
+Estatística (IBGE). As imagens são do Esri World Imagery no nível de zoom 18 ($\approx$0,547\,m/px na latitude da
+cidade), um mosaico de imagens comerciais de satélite e aéreas. A cidade é coberta por \Chips{} recortes quadrados de
+640\,px ($\approx$350\,m) espaçados de 512\,px; a sobreposição de 70\,m excede a diagonal de uma quadra, de modo que
+toda quadra aparece inteira em pelo menos um recorte. Distâncias e áreas são medidas na projeção SIRGAS\,2000 /
+UTM\,23S.
+
+Os rótulos vêm do OSM. Das \OSMkept{} feições marcadas com o esporte tênis dentro da cidade (excluídos tênis de mesa e
+beach tennis), \OSMsingle{} são polígonos cuja área (180--1100\,m$^2$) e razão de aspecto (1,4--3,2) correspondem a uma
+única quadra. Cada um vira uma caixa rotacionada canônica de 34$\times$17\,m (quadra mais área de escape), centrada no
+polígono e alinhada ao seu eixo maior, o que elimina a variação na forma como os voluntários desenham as quadras. As
+outras \OSMignore{} feições, contornos de várias quadras, pontos e formas muito pequenas, são tratadas como regiões
+ignoradas, e as \OSMroofed{} feições marcadas como cobertas ou internas são excluídas. Campos de futebol, futsal,
+basquete e poliesportivos e piscinas mapeados no OSM fornecem negativos difíceis, os objetos mais facilmente confundidos
+com quadras de tênis (Figura~\ref{fig:examples}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/pt/dataset_examples.png}
+\caption{Recortes de treino (640\,px) com as caixas derivadas do OSM (amarelo). Algumas quadras dos recortes positivos
+não têm caixa porque o OSM não as registra: os rótulos são fracos.}
+\label{fig:examples}
+\end{figure}
+
+\section{Método}
+\subsection{Dados de treino e divisão espacial}
+Quadras vizinhas têm aparência parecida (o mesmo clube, a mesma superfície e as mesmas sombras), então uma divisão
+aleatória vazaria informação. A cidade é dividida em blocos de 3\,km. Dos 68 blocos que contêm quadras do OSM, 20\% são
+reservados para teste e 15\% dos restantes para validação; blocos sem quadras vão para a validação com probabilidade
+0,15. Recortes de treino de 640\,px são tomados em torno de cada quadra isolada (com deslocamento aleatório), em torno de
+cada campo ou piscina de negativo difícil e em posições aleatórias longe de qualquer feição de tênis, e um recorte só é
+mantido se estiver inteiramente em blocos de uma mesma divisão. Isso resulta em \ImgTrain{}, \ImgVal{} e \ImgTest{}
+recortes, com \BoxTrain{}, \BoxVal{} e \BoxTest{} caixas de quadras, nos conjuntos de treino, validação e teste.
+
+\subsection{Detector}
+Fazemos o ajuste fino do YOLO11-OBB~\cite{yolo11} pré-treinado no DOTA, com aumentos de dados válidos para imagens
+nadirais: rotação arbitrária, espelhamentos horizontal e vertical, mosaico, escala de $\pm$25\% e leve variação de cor.
+Os recortes são ampliados para 1024\,px para que uma quadra ocupe células suficientes do mapa de características. Dois
+tamanhos de modelo foram treinados com parada antecipada na validação; o modelo é escolhido pelo fitness de validação
+$0{,}1\,\mathrm{mAP}_{50}+0{,}9\,\mathrm{mAP}_{50:95}$, e seu limiar de operação $\tau$ é a confiança que maximiza o F1
+na validação. O conjunto de teste é usado apenas para reportar desempenho. Na cidade, as detecções de recortes
+sobrepostos são fundidas por supressão de não máximos rotacionada em metros, caixas com lados implausíveis para uma
+quadra são descartadas e só são mantidas detecções com centro dentro do município.
+
+\subsection{Amostra de referência}
+A unidade amostral é uma célula de 280$\times$280\,m da grade de recortes. O cadastro amostral é formado pelas \Eligible{}
+células dentro da cidade e afastadas de qualquer recorte de treino ou validação, de modo que a amostra mede o detector
+onde ele não foi treinado. A amostragem tem duas fases (Figura~\ref{fig:strata}). O estrato A contém todas as células do
+cadastro com uma feição de tênis do OSM (\PopA{} células) e é amostrado diretamente. Para as demais células, uma amostra
+de primeira fase de 3000 células é pontuada por um pequeno detector auxiliar e dividida nos estratos B (confiança
+máxima $\ge 0{,}25$), C (0,05--0,25) e D (nenhuma detecção), com populações estimadas de \PopB, \PopC{} e \PopD{}
+células. A segunda fase sorteia células de cada estrato, 270 no total, e cada célula sorteada recebe o peso $w_i$ =
+população do estrato / tamanho da amostra no estrato. A amostra é dividida em dois conjuntos de anotação disjuntos,
+sorteados de todos os estratos, cada um rotulado por um anotador diferente: \SetOne{} células pelo modelo de visão e
+linguagem Claude (Claude Opus 5.5) e \SetTwo{} células pelo autor; 30 células foram rotuladas por ambos. Os anotadores
+não veem os estratos nem as detecções; em cada célula, marcam o centro de toda quadra de tênis descoberta cujo centro
+esteja na célula, podendo marcar uma quadra como incerta. Os pontos incertos do primeiro conjunto receberam uma segunda
+análise com mais zoom e sombras clareadas: \AdjCourt{} foram confirmados como quadras e \AdjNot{} rejeitados (quadras
+poliesportivas com garrafão de basquete ou círculo central, lonas, telhados, gramados).
+
+\subsection{Estimação da contagem}\label{sec:count}
+Em cada célula sorteada $i$, seja $y_i$ o número de quadras anotadas e $d_i$ o número de detecções com confiança
+$\ge\tau$. A amostra representa apenas as células afastadas do treino, então a cidade é dividida em três grupos, cada um
+estimado a partir da parte da amostra que se parece com ele:
+\begin{equation}
+\hat N = \underbrace{D_E + \textstyle\sum_i w_i (y_i - d_i)}_{\text{células do cadastro}}
+ \;+\; \underbrace{D_{T}\,\frac{\sum_{i\in A} y_i}{\sum_{i\in A} d_i}}_{\text{células de treino com quadras do OSM}}
+ \;+\; \underbrace{n_{T'}\,\frac{\sum_{i\notin A} w_i y_i}{\sum_{i\notin A} w_i}}_{\text{demais células de treino}} .
+\end{equation}
+No cadastro, o estimador de diferença soma às $D_E$ detecções o saldo ponderado de quadras perdidas e falsos alarmes
+observado na amostra; ele é não viesado pelo desenho qualquer que seja o detector, que apenas reduz sua variância. As
+células usadas no treino que contêm quadras do OSM são clubes e condomínios como os do estrato A, então suas $D_T$
+detecções são escalonadas pelo número de quadras por detecção observado no estrato A. As $n_{T'}$ células de treino
+restantes, em torno de negativos difíceis e aleatórios, recebem a densidade de quadras dos estratos B--D, já que o
+detector foi treinado ali para não ver quadras. O intervalo de 95\% é obtido de 5000 reamostragens bootstrap
+estratificadas das células sorteadas. Para precisão e revocação, detecções e anotações são pareadas uma a uma quando seus
+centros estão a até \MatchM\,m.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.47\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/pt/strata.png}
+\caption{Estratos da amostra de referência: população e tamanho da amostra.}
+\label{fig:strata}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/pt/training_curves.png}
+\caption{Fitness de validação por época; os pontos marcam a época selecionada.}
+\label{fig:curves}
+\end{minipage}
+\end{figure}
+
+\section{Resultados}
+\paragraph{Detector.} A Tabela~\ref{tab:exp} compara os dois detectores (curvas de treino na Figura~\ref{fig:curves}).
+Eles têm desempenho quase idêntico; o modelo médio tem o maior fitness de validação e é o usado, com $\tau=\Tau$ (F1 de
+validação = \SelValF). Nos blocos de teste, medido contra os rótulos do OSM, ele atinge precisão \YmKtp{} e revocação
+\YmKtr. Na cidade, produz \DetDedup{} candidatos após a remoção de duplicatas, \DetFinal{} deles acima de $\tau$
+(Figura~\ref{fig:map}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+& & \multicolumn{3}{c}{validação} & \multicolumn{4}{c}{teste (rótulos do OSM)} \\
+\cmidrule(lr){3-5}\cmidrule(l){6-9}
+modelo & entrada & melhor época & mAP50 & fitness & P & R & mAP50 & mAP50:95 \\ \midrule
+\textbf{YOLO11m-OBB} & 1024 & \YmKep & \YmKvmap & \textbf{\YmKfit} & \YmKtp & \YmKtr & \YmKtmap & \YmKtmapb \\
+YOLO11s-OBB & 1024 & \YsKep & \YsKvmap & \YsKfit & \YsKtp & \YsKtr & \YsKtmap & \YsKtmapb \\
+\bottomrule
+\end{tabular}
+\caption{Detectores treinados na divisão por blocos. O modelo selecionado está em negrito.}
+\label{tab:exp}
+\end{table}
+
+\paragraph{Contagem.} Em $\tau=\Tau$, a estimativa é $\hat N=\mathbf{\NHat}$ quadras de tênis descobertas, com
+intervalo de 95\% de [\CILo; \CIHi]: \NElig{} nas células do cadastro, \NSeenOSM{} nas células de treino com quadras do
+OSM e \NSeenOther{} nas demais células de treino. A Figura~\ref{fig:results}a mostra por que a correção importa. Baixar o
+limiar de 0,7 para 0,4 multiplica o número de detecções por \DRatio, mas a estimativa fica entre \NRangeLo{} e
+\NRangeHi: a amostra de referência mede os falsos alarmes adicionais e os remove. Estimar o total separadamente a partir
+de cada conjunto de anotação dá \NClaude{} [\NClaudeLo; \NClaudeHi] com as células do Claude e \NRichard{} [\NRichardLo;
+\NRichardHi] com as do autor, valores compatíveis entre si.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}[t]{0.49\linewidth}\includegraphics[width=\linewidth]{figures/pt/count_vs_threshold.png}
+\caption{Detecções na cidade e contagem estimada.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\linewidth}\includegraphics[width=\linewidth]{figures/pt/pr_vs_threshold.png}
+\caption{Precisão, revocação e F1 ponderados pelo desenho.}\end{subfigure}
+\caption{Resultados em função do limiar do detector.}
+\label{fig:results}
+\end{figure}
+
+\paragraph{Qualidade da detecção na amostra de referência.} As \HTcells{} células sorteadas contêm \HTcourts{} quadras.
+Em $\tau$, o detector tem precisão \HTp, revocação \HTr{} e F1 \HTf; ponderados pelo desenho, isto é, para a cidade fora
+das áreas de treino, a precisão é \HTwp{} e a revocação \HTwr{} (Figura~\ref{fig:results}b). A maior parte das perdas
+está no estrato B, células sem feições de tênis do OSM, onde o detector encontra \BTP{} de \BCourts{} quadras: as quadras
+que o OSM não registra são também as que o detector, treinado com o OSM, menos reconhece. Os estratos C e D não contêm
+nenhuma quadra na amostra. A Figura~\ref{fig:ht} mostra células típicas.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/pt/human_test_examples.png}
+\caption{Células de referência (quadrado claro) com as quadras anotadas (branco) e as detecções em $\tau$ (amarelo). Da
+esquerda para a direita: todas as quadras encontradas; quadras perdidas; um falso alarme; uma célula vazia do
+estrato D.}
+\label{fig:ht}
+\end{figure}
+
+\paragraph{O OSM como verdade de campo.} Medido contra o OSM, o detector parece mais fraco do que é. \OSMMissTrain{} das
+\OSMTrain{} quadras do OSM nos blocos de treino (\OSMMissPct\%) não recebem nenhuma detecção em nenhuma confiança, e as
+imagens nesses locais mostram sombras de torres, copas de árvores, telhados, obras ou polígonos deslocados da quadra
+(Figura~\ref{fig:osm}). Da mesma forma, nas células sorteadas do estrato A, o OSM lista \AOSMsingles{} quadras isoladas
+onde a anotação encontra \AAnnotated; quadras cobertas e polígonos sem quadra visível explicam a maior parte da
+diferença. O OSM erra, portanto, nos dois sentidos: omite quadras e contém quadras que não são visíveis, de modo que a
+contagem de feições do OSM não é uma estimativa da população, e a revocação medida contra o OSM é um limite inferior.
+
+\begin{figure}[!ht]
+\centering
+\begin{minipage}[b]{0.3\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/pt/city_map.png}
+\caption{As \DetFinal{} detecções acima de $\tau$.}
+\label{fig:map}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.66\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/pt/osm_audit.png}
+\caption{Quadras do OSM nos blocos de treino (magenta) sem nenhuma detecção em nenhuma confiança, escolhidas ao acaso.}
+\label{fig:osm}
+\end{minipage}
+\end{figure}
+
+\section{Discussão e limitações}
+A largura do intervalo vem principalmente das quadras que o OSM não registra. Elas estão espalhadas pela cidade, o
+detector encontra poucas delas e, no estrato mais vazio, uma única quadra em uma célula sorteada representaria cerca de
+\WeightD{} células; ampliar a amostra nos estratos B a D estreitaria o intervalo mais do que qualquer mudança no
+detector. Quadras que os anotadores não conseguem ver, por exemplo sob copas de árvores, ficam fora da contagem. O
+cadastro amostral (\Eligible{} células) é um pouco menor do que a área fora dos recortes de treino finais (\EligNow{}
+células), e as detecções na diferença entram no primeiro termo sem correção; isso tem pouco efeito em $\tau$ e cresce em
+limiares baixos, onde essas detecções são em sua maioria falsos alarmes. As imagens misturam datas de captura, então
+quadras construídas ou removidas depois da captura não são tratadas. Por fim, feições do OSM mapeadas como relações
+multipolígono não foram usadas.
+
+\section{Conclusão}
+Um detector treinado com rótulos fracos do OSM e uma amostra de referência estratificada e anotada exaustivamente dão,
+juntos, uma contagem das quadras de tênis descobertas de São Paulo, $\hat N=\NHat$ (intervalo de 95\%: \CILo--\CIHi),
+estável em relação ao limiar do detector. O mesmo fluxo de trabalho se aplica a qualquer classe de objetos para a qual
+exista uma fonte de rótulos fracos, e o maior ganho de precisão viria de mais células de referência onde os rótulos
+fracos são omissos.
+
+\paragraph{Disponibilidade de código e dados.} O código, as cópias dos dados, o detector treinado e todas as anotações
+estão disponíveis no repositório que acompanha este artigo.
+
+\begin{thebibliography}{9}\small
+\bibitem{dota} G.-S. Xia, X. Bai, J. Ding et al. DOTA: A large-scale dataset for object detection in aerial images.
+\emph{CVPR}, 2018.
+\bibitem{yolo11} G. Jocher e J. Qiu. Ultralytics YOLO11. \url{https://github.com/ultralytics/ultralytics}, 2024.
+\bibitem{sarndal} C.-E. Särndal, B. Swensson e J. Wretman. \emph{Model Assisted Survey Sampling}. Springer, 1992.
+\end{thebibliography}
+
+\end{document}

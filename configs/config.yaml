@@ -1,0 +1,138 @@
+# =============================================================================
+#  Outdoor tennis courts in São Paulo: the single configuration file.
+#  Every script reads only this file. Paths are relative to the repo root.
+#
+#  Stage                                   reads                    writes
+#  01_download.py   (only stage online)    the internet             data/raw, data/tiles
+#  02_prepare.py                           data/raw                 data/interim
+#  03_build_dataset.py                     interim + tiles          data/datasets
+#  04_human_test.py                        interim + datasets       data/human_test
+#  05_train.py                             data/datasets            runs/, models/selected.yaml
+#  06_infer_city.py                        interim + tiles + model  data/output/detections_raw.parquet
+#  07_evaluate.py                          detections + human_test  data/output/courts.geojson, reports/
+# =============================================================================
+
+paths:
+  raw: data/raw                  # downloaded snapshots + checksums (in git, small)
+  tiles: data/tiles              # imagery tiles (~1.7 GB, not in git; sha256 in data/raw)
+  interim: data/interim          # chip grid + cleaned OSM courts (derived, in git)
+  datasets: data/datasets        # YOLO-OBB training data (images not in git)
+  human_test: data/human_test    # frozen test-human cells, images, annotations
+  output: data/output            # city-wide detections and the final court map
+  reports: reports               # evaluation tables and figures
+
+city:
+  ibge_code: "3550308"
+  metric_crs: "EPSG:31983"           # SIRGAS 2000 / UTM 23S, metres: areas, distances, block grid
+
+# -----------------------------------------------------------------------------
+#  1. DOWNLOAD
+# -----------------------------------------------------------------------------
+download:
+  user_agent: "tennis-courts-research/0.1"
+  boundary_url: "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/{ibge_code}?formato=application/vnd.geo%2Bjson&qualidade=maxima"
+  overpass_urls:                     # tried in order until one answers
+    - https://overpass-api.de/api/interpreter
+    - https://overpass.kumi.systems/api/interpreter
+    - https://maps.mail.ru/osm/tools/overpass/api/interpreter
+  osm_bbox: [-24.01, -46.83, -23.35, -46.36]   # south, west, north, east (covers the municipality)
+  tile_margin_m: 400                 # tiles are downloaded for the city buffered by this margin, which
+                                     # covers every chip and training crop that pokes out of the city
+
+imagery:
+  url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+  attribution: "Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+  zoom: 18                           # ~0.55 m/px at latitude -23.6; a court with run-off is ~62 x 31 px
+  tile_size: 256
+  workers: 16
+
+# The whole city is covered by overlapping square chips (global Web-Mercator pixels at `zoom`).
+chips:
+  size: 640                          # px (~350 m)
+  stride: 512                        # px; the 128 px (~70 m) overlap exceeds a court's diagonal
+
+# -----------------------------------------------------------------------------
+#  2-4. PREPARE, DATASET, TEST-HUMAN
+# -----------------------------------------------------------------------------
+labels:
+  # An OSM tennis polygon counts as one court if its area and aspect ratio fit these bounds.
+  # Anything else (multi-court outlines, points, tiny shapes) becomes an ignore region.
+  single_area_m2: [180, 1100]
+  single_aspect: [1.4, 3.2]
+  # Every single-court polygon is replaced by this rotated box (court + run-off),
+  # centred on the polygon and aligned with its long axis.
+  canonical_court_m: [34.0, 17.0]
+
+splits:                              # train / val / test, labelled from OSM
+  seed: 42
+  block_m: 3000                      # the city is cut into 3 x 3 km blocks
+  test_block_frac: 0.20              # share of blocks with OSM courts held out as `test`
+  val_block_frac: 0.15               # share of the remaining blocks with OSM courts used as `val`
+  val_frac: 0.15                     # blocks without OSM courts (negatives only) go to `val` with this probability
+  # A crop is kept only if all four corners fall in blocks of the same split, so no crop
+  # straddles two splits, and train/val crops never overlap a frozen test-human cell.
+  crop: 640                          # crop size (px) of the YOLO dataset data/datasets/yolo640
+  neg_per_pos: 1.0                   # random background crops per positive crop
+  hard_negative_sports: "soccer|futsal|basketball|multi|volleyball|padel|handball|skate|athletics"
+
+human_test:                          # exhaustively annotated cells, never seen in training
+  # cells.csv is frozen: 04_human_test.py re-uses it instead of sampling again, and
+  # 03_build_dataset.py keeps train/val crops away from these cells.
+  frozen: true
+  seed: 2026
+  cell: 512                          # annotation unit = one chip-grid stride cell (~280 x 280 m)
+  context: 64                        # px of dimmed context shown around the cell
+  # Two-phase stratified sampling. Phase 1 draws `phase1_n` eligible cells at random and scores
+  # them with the stratifier model (scores are cached in data/human_test/phase1_scores.csv).
+  phase1_n: 3000
+  stratifier_weights: models/stratifier_yolo11n.pt
+  stratifier_conf: 0.05
+  # Strata: A = an OSM tennis feature inside the cell (all eligible ones are enumerated)
+  #         B = no OSM, stratifier max confidence >= 0.25
+  #         C = no OSM, confidence in [0.05, 0.25)
+  #         D = no OSM, no detection
+  per_annotator: {A: 30, B: 45, C: 25, D: 20}    # 120 cells for Claude, 120 for Richard
+  shared: {A: 8, B: 10, C: 6, D: 6}              # 30 cells labelled by both (agreement)
+  # Annotation file used as ground truth for each group of cells (the shared cells are labelled
+  # by both annotators; Claude's labels count, Richard's measure the agreement).
+  annotation_sources:
+    claude:  [claude]
+    shared:  [claude]
+    richard: [richard]
+
+# -----------------------------------------------------------------------------
+#  5. TRAINING (YOLO-OBB). Each run fits on train, early-stops on val, then is
+#     evaluated once on test.   uv run python scripts/05_train.py --exp <name>
+# -----------------------------------------------------------------------------
+train:                               # defaults shared by every experiment
+  imgsz: 640
+  epochs: 200
+  patience: 50                       # stop after 50 epochs without val improvement
+  batch: 16
+  workers: 8
+  seed: 42
+  cache: ram
+  project: runs
+  # aerial views: any rotation/flip is valid; mild colour jitter for sensor and date changes
+  augment: {degrees: 180, fliplr: 0.5, flipud: 0.5, mosaic: 1.0, scale: 0.25, hsv_h: 0.01, hsv_s: 0.4, hsv_v: 0.3}
+
+experiments:                         # DOTA-pretrained YOLO11-OBB; 640 px crops upsampled to 1024 px
+  y11s_1024: {model: yolo11s-obb.pt, imgsz: 1024, batch: 16, epochs: 200}
+  y11m_1024: {model: yolo11m-obb.pt, imgsz: 1024, batch: 8, epochs: 200}
+
+# -----------------------------------------------------------------------------
+#  6-7. CITY INFERENCE AND EVALUATION
+# -----------------------------------------------------------------------------
+infer:
+  conf: 0.05                         # keep low; the operating threshold is applied in 07
+  batch: 16
+dedupe:                              # merge detections of the same court from overlapping chips
+  iou: 0.3                           # rotated IoU in metres, or a box >60% inside a stronger one
+  contained: 0.6
+  long_m: [22, 48]                   # physically plausible court + run-off sizes
+  short_m: [9, 26]
+evaluate:
+  match_m: 15                        # a detection matches an annotated centre within 15 m
+  thresholds: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8]
+  n_boot: 5000
+  seed: 0

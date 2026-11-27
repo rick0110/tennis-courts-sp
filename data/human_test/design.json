@@ -1,0 +1,34 @@
+{
+  "eligible_cells": 11464,
+  "osm_cells": 84,
+  "phase1_n": 2980,
+  "population_per_stratum": {
+    "A": 84,
+    "D": 8668.7,
+    "C": 2188.2,
+    "B": 523.2
+  },
+  "selected": {
+    "claude": {
+      "A": 30,
+      "B": 45,
+      "C": 25,
+      "D": 20
+    },
+    "richard": {
+      "A": 30,
+      "B": 45,
+      "C": 25,
+      "D": 20
+    },
+    "shared": {
+      "A": 8,
+      "B": 10,
+      "C": 6,
+      "D": 6
+    }
+  },
+  "cell_px": 512,
+  "context_px": 64,
+  "zoom": 18
+}

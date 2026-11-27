@@ -1,0 +1,31 @@
+[project]
+name = "tennis-courts-sp"
+version = "0.1.0"
+description = "Counting outdoor tennis courts in São Paulo from aerial imagery"
+authors = [
+    { name = "Richard Viana", email = "erichardsv1234@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "folium>=1.0.0",
+    "geopandas>=1.2.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.1",
+    "pillow>=13.0.0",
+    "pyarrow>=26.0.1",
+    "pyproj>=3.8.0",
+    "pyyaml>=6.0.4",
+    "requests>=2.34.2",
+    "shapely>=2.2.0",
+    "tqdm>=4.70.1",
+    "ultralytics>=8.4.218",
+]
+
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "courts"

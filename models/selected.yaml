@@ -1,0 +1,13 @@
+run: y11m_1024
+model: yolo11m-obb.pt
+imgsz: 1024
+weights: models/court_detector.pt
+val_fitness: 0.5532
+best_epoch: 42
+conf: 0.607
+val_f1_at_conf: 0.7679
+test:
+  precision: 0.9067
+  recall: 0.7505
+  mAP50: 0.8248
+  mAP50_95: 0.584

@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+logs/
+*.part
+*.cache
+# downloaded imagery (~1.7 GB): rebuilt by `make download`, checked by `make verify`
+data/tiles/
+# regenerable from data/tiles by `make dataset human_test`
+data/datasets/yolo*/
+data/human_test/images/
+# training: weights stay out of git except the selected model in models/
+runs/*/weights/
+runs/*/data.yaml
+yolo*.pt
+docs/paper/*.aux
+docs/paper/*.log
+docs/paper/*.out

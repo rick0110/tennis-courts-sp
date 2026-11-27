@@ -1,0 +1,40 @@
+cell_id,annotator,x,y,decision,note
+c18_24854528_38092800,claude,231,56,court,"green court with red surround, tennis proportions"
+c18_24862208_38060544,claude,412,188,not_court,rooftop terrace
+c18_24840704_38093312,claude,231,292,not_court,multi-sport court (futsal markings)
+c18_24885248_38088192,claude,421,18,not_court,irregular blue shape: tarp/roof
+c18_24837632_38070784,claude,336,508,not_court,basketball key and circle
+c18_24897536_38073856,claude,308,340,court,"green court, white tennis lines"
+c18_24829952_38083584,claude,221,140,court,clay court among trees
+c18_24866304_38080512,claude,273,103,not_court,"blue roof, no markings"
+c18_24841728_38086656,claude,243,213,court,clay court next to pool (shadow)
+c18_24861184_38060544,claude,272,348,not_court,blue tarp over parking
+c18_24852992_38119936,claude,456,476,not_court,multi-sport court with centre circle
+c18_24862208_38089728,claude,426,151,court,"orange court inside blue surround, tennis lines"
+c18_24842752_38090240,claude,121,316,court,blue court with service boxes (shadow lifted)
+c18_24858624_38088192,claude,505,420,court,clay court in a club block
+c18_24857600_38085632,claude,96,28,not_court,striped deck by the pools
+c18_24850944_38097920,claude,336,113,not_court,"small garden, not court-sized"
+c18_24850944_38092800,claude,276,41,court,green court with lines under partial shade
+c18_24838656_38095360,claude,24,456,not_court,"school court, square-ish, no tennis lines"
+c18_24861696_38056960,claude,416,368,not_court,artificial-grass football pitch
+c18_24847872_38080000,claude,218,450,court,clay court among houses
+c18_24847872_38080000,claude,466,481,court,green court with tennis lines
+c18_24847872_38080000,claude,352,336,not_court,tiled roof
+c18_24877056_38073344,claude,466,171,court,light-green court with net line
+c18_24833536_38096896,claude,201,232,not_court,multi-sport court in a sports complex
+c18_24833536_38096896,claude,266,222,not_court,basketball keys
+c18_24851456_38095872,claude,91,236,court,green court with red surround
+c18_24843264_38091264,claude,336,36,court,green court in a tennis club
+c18_24846336_38081536,claude,466,376,not_court,"grey patch, no court visible"
+c18_24863232_38083072,claude,81,481,court,clay court with faint lines
+c18_24832512_38047744,claude,166,401,court,clay court with net line in a park
+c18_24839680_38046208,claude,396,226,not_court,"blue rectangle with pool coping, no lines"
+c18_24863744_38052352,claude,366,481,court,green court with tennis lines
+c18_24893440_38087168,claude,231,126,not_court,dirt field
+c18_24862720_38081536,claude,396,216,court,elongated blue court with lines between towers
+c18_24862720_38081536,claude,341,346,court,blue court with lines between towers
+c18_24862720_38081536,claude,486,371,court,blue court with tennis markings
+c18_24848384_38092288,claude,286,118,court,green court with tennis lines
+c18_24846848_38080000,claude,496,183,not_court,lawn
+c18_24857600_38073344,claude,436,342,not_court,"lawn beside clay courts, no lines"

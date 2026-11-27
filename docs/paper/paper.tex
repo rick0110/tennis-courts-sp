@@ -1,0 +1,300 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype,amsmath,booktabs,graphicx,xcolor,caption,subcaption,hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\hypersetup{colorlinks,linkcolor=black,citecolor=black,urlcolor=blue!50!black}
+\captionsetup{font=small,labelfont=bf}
+\input{numbers.tex}
+
+\definecolor{cdata}{HTML}{257DE0}
+\definecolor{cproc}{HTML}{F47230}
+\definecolor{chum}{HTML}{00B894}
+\definecolor{cink}{HTML}{191919}
+\tikzset{
+  stage/.style={draw=cproc,fill=cproc!8,rounded corners=2pt,align=center,font=\footnotesize,minimum height=9mm,text width=26mm,inner sep=2pt},
+  data/.style={draw=cdata,fill=cdata!7,align=center,font=\scriptsize,text width=28mm,inner sep=2pt,minimum height=7mm},
+  hum/.style={draw=chum,fill=chum!10,rounded corners=2pt,align=center,font=\footnotesize,text width=26mm,inner sep=2pt,minimum height=9mm},
+  arr/.style={-{Stealth[length=2mm]},thick,draw=cink!70},
+  wf/.style={draw=cproc,fill=cproc!8,rounded corners=2pt,align=center,font=\scriptsize,text width=22mm,minimum height=11mm,inner sep=2pt},
+  wd/.style={draw=cdata,fill=cdata!7,align=center,font=\scriptsize,text width=22mm,minimum height=11mm,inner sep=2pt},
+  wh/.style={draw=chum,fill=chum!10,rounded corners=2pt,align=center,font=\scriptsize,text width=22mm,minimum height=11mm,inner sep=2pt},
+  lane/.style={font=\footnotesize\bfseries,text=cink!70,anchor=east,align=right,text width=17mm},
+}
+
+\title{\vspace{-8mm}Counting outdoor tennis courts in São Paulo\\[2pt]
+\large weak OpenStreetMap labels, an oriented-box detector and a stratified reference sample}
+\author{Richard Viana}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+\vspace{-6mm}
+\begin{abstract}\noindent
+How many outdoor tennis courts are there in São Paulo? We answer the question from 0.55\,m/px aerial imagery of the
+whole municipality (\AreaKm\,km$^2$). An oriented-bounding-box detector is trained on weak labels derived from
+OpenStreetMap (OSM) and applied to the entire city. Because both the weak labels and the detector are imperfect, the
+number of detections is not used as the answer; instead, a small reference sample of exhaustively annotated cells,
+drawn by two-phase stratified sampling, calibrates the detections into a design-based estimate of the total. We
+estimate $\hat N=\mathbf{\NHat}$ outdoor tennis courts (95\% interval \CILo--\CIHi). The estimate varies by only
+\NRangePct\% for detector thresholds between 0.4 and 0.7, while the raw number of detections varies by a factor of
+\DRatio{} in the same range. The study also shows that OSM, the natural source of labels, both misses courts and lists courts that are
+not visible, so neither OSM counts nor OSM-based recall describe the real population.
+\end{abstract}
+
+\section{Introduction}
+Counting a class of objects over a large territory is a common question in geospatial analysis: how many pools, solar
+panels, sports courts or informal buildings does a city have? Such counts feed urban planning, market sizing and the
+monitoring of land use. Two obstacles make the task harder than training a detector. First, labelled data at city scale
+is rarely available, and volunteered sources such as OSM are incomplete and partly outdated. Second, a detector's
+errors are not uniform: it misses objects and produces false alarms at rates that change from one neighbourhood to
+another, so the number of detections is a biased count whose bias depends on the threshold.
+
+We study the problem for outdoor (uncovered) tennis courts in the municipality of São Paulo. Courts are small at
+0.55\,m/px (about 62$\times$31 pixels including the run-off area), they appear at any orientation, and they resemble
+other sports courts, pools and painted roofs. Our approach separates the problem in two. A detector, trained on weak
+labels derived from OSM, proposes courts over the whole city. A reference sample of cells drawn with known inclusion
+probabilities and annotated exhaustively then measures how detections relate to real courts, and the total is estimated
+from detections and sample together (Figure~\ref{fig:workflow}). The detector only needs to rank candidates well; the
+statistical design is what makes the count unbiased and gives it an interval.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=4mm and 4.5mm]
+  % training lane
+  \node[wd] (t1) {aerial imagery\\+ OSM courts};
+  \node[wf, right=of t1] (t2) {weak labels:\\single courts $\to$\\34$\times$17\,m boxes};
+  \node[wf, right=of t2] (t3) {spatial split\\in 3\,km blocks};
+  \node[wf, right=of t3] (t4) {fine-tune\\YOLO11-OBB};
+  \node[wf, right=of t4] (t5) {select model\\and threshold $\tau$\\on validation};
+  \node[lane, left=3mm of t1] {Detector\\training};
+  % counting lane
+  \node[wd, below=9mm of t1] (c1) {whole city\\\Chips{} chips};
+  \node[wf, right=of c1] (c2) {detection};
+  \node[wf, right=of c2] (c3) {merge duplicates,\\size and\\boundary filters};
+  \node[wd, right=of c3] (c4) {detections\\with conf $\ge\tau$};
+  \node[wf, right=of c4, draw=cink, fill=yellow!15] (c5) {design-based\\count estimator\\$\hat N$, 95\% interval};
+  \node[lane, left=3mm of c1] {City\\inference};
+  % reference lane
+  \node[wd, below=9mm of c1] (r1) {cells never used\\in training};
+  \node[wf, right=of r1] (r2) {two-phase\\stratified sampling\\(strata A--D)};
+  \node[wh, right=of r2] (r3) {blind exhaustive\\annotation};
+  \node[wh, right=of r3] (r4) {second look at\\unsure points};
+  \node[wd, right=of r4] (r5) {$y_i$, $d_i$, $w_i$\\per sampled cell};
+  \node[lane, left=3mm of r1] {Reference\\sample};
+  \foreach \a/\b in {t1/t2,t2/t3,t3/t4,t4/t5,c1/c2,c2/c3,c3/c4,c4/c5,r1/r2,r2/r3,r3/r4} \draw[arr] (\a) -- (\b);
+  \draw[arr] (t5.south) -- ++(0,-3mm) -| (c2.north);
+  \draw[arr] (r4) -- (r5);
+  \draw[arr] (r5) -- (c5);
+  \draw[arr, dashed] (c3.south) -- ++(0,-3.5mm) -| ([xshift=-5mm]r5.north);
+\end{tikzpicture}
+\caption{Workflow. The detector is trained on weak OSM labels and applied to the whole city. A stratified sample of cells
+that were never used for training is annotated exhaustively; in each sampled cell the annotated courts $y_i$ are compared
+with the detections $d_i$ (dashed arrow), and the estimator combines these with the city-wide detections.}
+\label{fig:workflow}
+\end{figure}
+
+\section{Related work}
+Oriented object detection in aerial imagery was popularised by the DOTA benchmark~\cite{dota}, whose categories
+include tennis courts; single-stage detectors of the YOLO family now offer oriented-box variants pre-trained on it~\cite{yolo11}.
+OSM has been widely used as a source of weak or noisy labels for remote-sensing segmentation and detection, at the cost
+of label omission and misregistration noise. Combining a fast, imperfect classifier over a whole population with a small,
+carefully measured probability sample is the setting of model-assisted survey estimation~\cite{sarndal}, which is also
+standard in remote-sensing area estimation, where map counts are corrected with reference samples. We apply this idea to
+object counts rather than areas.
+
+\section{Data}
+The study area is the municipality of São Paulo, defined by the official boundary of the Brazilian Institute of
+Geography and Statistics (IBGE). Imagery is Esri World Imagery at zoom level 18 ($\approx$0.547\,m/px at the city's
+latitude), a mosaic of commercial satellite and aerial images. The city is covered by \Chips{} square chips of 640\,px
+($\approx$350\,m) spaced 512\,px apart; the 70\,m overlap exceeds a court's diagonal, so every court appears whole in at
+least one chip. Distances and areas are measured in the SIRGAS\,2000 / UTM\,23S projection.
+
+Labels come from OSM. Of the \OSMkept{} features tagged with the sport tennis inside the city (table tennis and beach
+tennis excluded), \OSMsingle{} are polygons whose area (180--1100\,m$^2$) and aspect ratio (1.4--3.2) match a single
+court. Each becomes a canonical 34$\times$17\,m rotated box (court plus run-off) centred on the polygon and aligned with
+its long axis, which removes the variability in how volunteers draw courts. The other \OSMignore{} features, outlines
+of several courts, points and very small shapes, are treated as ignore regions, and the \OSMroofed{} features tagged as
+covered or indoor are excluded. Football, futsal, basketball and multi-sport pitches and swimming pools mapped in OSM
+provide hard negatives, the objects most easily confused with tennis courts (Figure~\ref{fig:examples}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/dataset_examples.png}
+\caption{Training crops (640\,px) with their OSM-derived boxes (yellow). Some courts in the positive crops have no box
+because OSM does not record them: the labels are weak.}
+\label{fig:examples}
+\end{figure}
+
+\section{Method}
+\subsection{Training data and spatial split}
+Neighbouring courts share appearance (the same club, the same surface and shadows), so a random split would leak. The
+city is divided into 3\,km blocks. Of the 68 blocks containing OSM courts, 20\% are held out for testing and 15\% of the
+rest for validation; blocks without courts are assigned to validation with probability 0.15. Training crops of 640\,px
+are taken around each single court (with random offset), around each hard-negative pitch or pool, and at random
+locations far from any tennis feature, and a crop is kept only if it lies entirely in blocks of one split. This gives
+\ImgTrain{}, \ImgVal{} and \ImgTest{} crops with \BoxTrain{}, \BoxVal{} and \BoxTest{} court boxes in the training,
+validation and test sets.
+
+\subsection{Detector}
+We fine-tune YOLO11-OBB~\cite{yolo11} pre-trained on DOTA, with augmentations valid for nadir imagery: arbitrary
+rotation, horizontal and vertical flips, mosaic, $\pm$25\% scale and mild colour jitter. Crops are upsampled to 1024\,px
+so that a court spans enough feature-map cells. Two model sizes were trained with early stopping on validation; the
+model is chosen by validation fitness $0.1\,\mathrm{mAP}_{50}+0.9\,\mathrm{mAP}_{50:95}$, and its operating threshold
+$\tau$ is the confidence that maximises F1 on validation. The test set is used only to report performance.
+Over the city, detections from overlapping chips are merged by rotated non-maximum suppression in metres, boxes whose
+sides are implausible for a court are discarded, and only detections centred inside the municipality are kept.
+
+\subsection{Reference sample}
+The sampling unit is a 280$\times$280\,m cell of the chip grid. The frame consists of the \Eligible{} cells inside the city
+away from any training or validation crop, so the sample measures the detector where it has not been trained.
+Sampling has two phases (Figure~\ref{fig:strata}). Stratum A contains every frame cell with an OSM tennis feature
+(\PopA{} cells) and is sampled directly. For the remaining cells, a first-phase sample of 3000 cells is scored by a
+small auxiliary detector and split into stratum B (maximum confidence $\ge 0.25$), C (0.05--0.25) and D (no detection),
+with estimated populations of \PopB, \PopC{} and \PopD{} cells. The second phase draws cells from each stratum, 270 in
+total, and every sampled cell carries the weight $w_i$ = stratum population / stratum sample size. The sample is
+divided into two disjoint annotation sets drawn from every stratum, each labelled by a different annotator: \SetOne{}
+cells by the Claude vision-language model (Claude Opus 5.5) and \SetTwo{} cells by the author; 30 cells were labelled by
+both. Annotators see neither the strata nor any detection;
+in each cell they mark the centre of every outdoor tennis court whose centre lies in the cell, and may flag a court as
+uncertain. The uncertain points of the first set received a second look at higher zoom and with shadows brightened:
+\AdjCourt{} were confirmed as courts and \AdjNot{} rejected (multi-sport courts with basketball keys or centre circles,
+tarps, roofs, lawns).
+
+\subsection{Count estimation}\label{sec:count}
+In each sampled cell $i$ let $y_i$ be the number of annotated courts and $d_i$ the number of detections with confidence
+$\ge\tau$. The sample represents only cells away from training, so the city is divided into three groups, each estimated
+from the part of the sample that resembles it:
+\begin{equation}
+\hat N = \underbrace{D_E + \textstyle\sum_i w_i (y_i - d_i)}_{\text{frame cells}}
+ \;+\; \underbrace{D_{T}\,\frac{\sum_{i\in A} y_i}{\sum_{i\in A} d_i}}_{\text{training cells with OSM courts}}
+ \;+\; \underbrace{n_{T'}\,\frac{\sum_{i\notin A} w_i y_i}{\sum_{i\notin A} w_i}}_{\text{other training cells}} .
+\end{equation}
+In the frame, the difference estimator adds to the $D_E$ detections the weighted balance of missed courts and false
+alarms observed in the sample; it is design-unbiased whatever the detector, which only reduces its variance. Cells used
+for training that contain OSM courts are clubs and condominiums like those of stratum A, so their $D_T$ detections are
+scaled by the number of courts per detection observed in stratum A. The remaining $n_{T'}$ training cells, around hard
+and random negatives, receive the court density of strata B--D, since the detector was trained there to see no courts.
+A 95\% interval is obtained from 5000 stratified bootstrap resamples of the sampled cells. For precision and recall,
+detections and annotations are matched one-to-one when their centres are within \MatchM\,m.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.47\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/strata.png}
+\caption{Strata of the reference sample: population and sample size.}
+\label{fig:strata}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/training_curves.png}
+\caption{Validation fitness per epoch; dots mark the selected epoch.}
+\label{fig:curves}
+\end{minipage}
+\end{figure}
+
+\section{Results}
+\paragraph{Detector.} Table~\ref{tab:exp} compares the two detectors (training curves in Figure~\ref{fig:curves}).
+They perform almost identically; the medium model has the higher validation fitness and is used, with $\tau=\Tau$
+(validation F1 = \SelValF). On the held-out test blocks, measured against OSM labels, it reaches precision \YmKtp{} and
+recall \YmKtr. Over the city it produces \DetDedup{} candidates after duplicate removal, \DetFinal{} of them above $\tau$
+(Figure~\ref{fig:map}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+& & \multicolumn{3}{c}{validation} & \multicolumn{4}{c}{test (OSM labels)} \\
+\cmidrule(lr){3-5}\cmidrule(l){6-9}
+model & input & best epoch & mAP50 & fitness & P & R & mAP50 & mAP50:95 \\ \midrule
+\textbf{YOLO11m-OBB} & 1024 & \YmKep & \YmKvmap & \textbf{\YmKfit} & \YmKtp & \YmKtr & \YmKtmap & \YmKtmapb \\
+YOLO11s-OBB & 1024 & \YsKep & \YsKvmap & \YsKfit & \YsKtp & \YsKtr & \YsKtmap & \YsKtmapb \\
+\bottomrule
+\end{tabular}
+\caption{Detectors trained on the block-wise split. The selected model is in bold.}
+\label{tab:exp}
+\end{table}
+
+\paragraph{Count.} At $\tau=\Tau$ the estimate is $\hat N=\mathbf{\NHat}$ outdoor tennis courts, with a 95\% interval
+of [\CILo, \CIHi]: \NElig{} in the frame, \NSeenOSM{} in training cells with OSM courts and \NSeenOther{} in the other
+training cells. Figure~\ref{fig:results}a shows why the correction matters. Lowering the threshold from 0.7 to 0.4
+multiplies the number of detections by \DRatio, but the estimate stays between \NRangeLo{} and \NRangeHi: the reference sample
+measures the additional false alarms and removes them. Estimating the total separately from each annotation set gives
+\NClaude{} [\NClaudeLo, \NClaudeHi] from Claude's cells and \NRichard{} [\NRichardLo, \NRichardHi] from the author's,
+consistent with each other.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}[t]{0.49\linewidth}\includegraphics[width=\linewidth]{figures/count_vs_threshold.png}
+\caption{Detections in the city and estimated count.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\linewidth}\includegraphics[width=\linewidth]{figures/pr_vs_threshold.png}
+\caption{Design-weighted precision, recall and F1.}\end{subfigure}
+\caption{Results as a function of the detector threshold.}
+\label{fig:results}
+\end{figure}
+
+\paragraph{Detection quality on the reference sample.} The \HTcells{} sampled cells contain \HTcourts{} courts. At
+$\tau$ the detector has precision \HTp, recall \HTr{} and F1 \HTf; weighted by the design, that is, for the city outside
+the training areas, precision is \HTwp{} and recall \HTwr{} (Figure~\ref{fig:results}b). Most misses are in stratum B,
+cells without OSM tennis features, where the detector finds \BTP{} of \BCourts{} courts: courts that OSM does not record
+are also the ones the detector, trained on OSM, recognises least. Strata C and D contain no court in the sample.
+Figure~\ref{fig:ht} shows typical cells.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/human_test_examples.png}
+\caption{Reference cells (bright square) with annotated courts (white) and detections at $\tau$ (yellow). From left:
+all courts found; missed courts; a false alarm; an empty cell of stratum D.}
+\label{fig:ht}
+\end{figure}
+
+\paragraph{OSM as ground truth.} Measured against OSM, the detector appears weaker than it is. \OSMMissTrain{} of the
+\OSMTrain{} OSM courts in the training blocks (\OSMMissPct\%) receive no detection at any confidence, and the imagery at
+their locations shows tower shadows, tree canopy, rooftops, construction sites or polygons displaced from the court
+(Figure~\ref{fig:osm}). Similarly, in the sampled cells of stratum A, OSM lists \AOSMsingles{} single courts where the
+annotation finds \AAnnotated; covered courts and polygons without a visible court explain most of the difference. OSM
+thus errs in both directions: it misses courts and contains courts that are not visible, so a count of OSM features is
+not an estimate of the population, and recall measured against OSM is a lower bound.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[b]{0.3\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/city_map.png}
+\caption{The \DetFinal{} detections above $\tau$.}
+\label{fig:map}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.66\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/osm_audit.png}
+\caption{OSM courts in the training blocks (magenta) with no detection at any confidence, chosen at random.}
+\label{fig:osm}
+\end{minipage}
+\end{figure}
+
+\section{Discussion and limitations}
+The width of the interval comes mainly from courts that OSM does not record. They are scattered across the city, the
+detector finds few of them, and in the emptiest stratum a single court in a sampled cell would stand for about
+\WeightD{} cells; enlarging the sample in strata B to D would narrow the interval more than any change to the detector.
+Courts that annotators cannot see, for instance under tree canopy, remain uncounted. The sampling frame (\Eligible{} cells) is
+slightly smaller than the area outside the final training crops (\EligNow{} cells), and detections in the difference
+enter the first term without correction; this has little effect at $\tau$ and grows at low thresholds, where those
+detections are mostly false alarms. The imagery mixes capture dates, so courts built or removed after capture are not
+handled. Finally, OSM features mapped as multipolygon relations were not used.
+
+\section{Conclusion}
+A detector trained on weak OSM labels and a stratified, exhaustively annotated reference sample together give a count
+of outdoor tennis courts in São Paulo, $\hat N=\NHat$ (95\% interval \CILo--\CIHi), that is stable with respect to the
+detector threshold. The same workflow applies to any class of objects for which a weak label source exists, and the
+largest gain in precision would come from more reference cells where the weak labels are silent.
+
+\paragraph{Code and data availability.} Code, data snapshots, the trained detector and all annotations are available in
+the accompanying repository.
+
+\begin{thebibliography}{9}\small
+\bibitem{dota} G.-S. Xia, X. Bai, J. Ding et al. DOTA: A large-scale dataset for object detection in aerial images.
+\emph{CVPR}, 2018.
+\bibitem{yolo11} G. Jocher and J. Qiu. Ultralytics YOLO11. \url{https://github.com/ultralytics/ultralytics}, 2024.
+\bibitem{sarndal} C.-E. Särndal, B. Swensson and J. Wretman. \emph{Model Assisted Survey Sampling}. Springer, 1992.
+\end{thebibliography}
+
+\end{document}

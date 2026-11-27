@@ -1,0 +1,177 @@
+{
+  "model": {
+    "run": "y11m_1024",
+    "model": "yolo11m-obb.pt",
+    "imgsz": 1024,
+    "weights": "models/court_detector.pt",
+    "val_fitness": 0.5532,
+    "best_epoch": 42,
+    "conf": 0.607,
+    "val_f1_at_conf": 0.7679,
+    "test": {
+      "precision": 0.9067,
+      "recall": 0.7505,
+      "mAP50": 0.8248,
+      "mAP50_95": 0.584
+    }
+  },
+  "operating_conf": 0.607,
+  "match_m": 15,
+  "detections_after_dedupe": 4102,
+  "detections_at_conf": 563,
+  "annotators": {
+    "claude": 150,
+    "richard": 120
+  },
+  "adjudication": {
+    "court": 20,
+    "not_court": 19
+  },
+  "sets": {
+    "all": {
+      "cells": 270,
+      "courts": 130,
+      "unsure_points": 0,
+      "at_operating_conf": {
+        "conf": 0.607,
+        "tp": 73.0,
+        "fp": 13.0,
+        "fn": 57.0,
+        "precision": 0.849,
+        "recall": 0.562,
+        "f1": 0.676,
+        "w_precision": 0.826,
+        "w_recall": 0.413,
+        "w_f1": 0.551
+      },
+      "count": {
+        "conf": 0.607,
+        "detections_city": 563,
+        "N_hat": 793,
+        "CI95": [
+          686,
+          917
+        ],
+        "N_eligible": 363,
+        "N_seen_osm": 337,
+        "N_seen_other": 93,
+        "D_eligible": 225,
+        "D_seen_osm": 260,
+        "seen_other_cells": 6972
+      }
+    },
+    "claude": {
+      "cells": 150,
+      "courts": 77,
+      "unsure_points": 0,
+      "at_operating_conf": {
+        "conf": 0.607,
+        "tp": 48.0,
+        "fp": 8.0,
+        "fn": 29.0,
+        "precision": 0.857,
+        "recall": 0.623,
+        "f1": 0.722,
+        "w_precision": 0.844,
+        "w_recall": 0.471,
+        "w_f1": 0.605
+      },
+      "count": {
+        "conf": 0.607,
+        "detections_city": 563,
+        "N_hat": 756,
+        "CI95": [
+          629,
+          907
+        ],
+        "N_eligible": 352,
+        "N_seen_osm": 311,
+        "N_seen_other": 93,
+        "D_eligible": 225,
+        "D_seen_osm": 260,
+        "seen_other_cells": 6972
+      }
+    },
+    "richard": {
+      "cells": 120,
+      "courts": 53,
+      "unsure_points": 0,
+      "at_operating_conf": {
+        "conf": 0.607,
+        "tp": 25.0,
+        "fp": 5.0,
+        "fn": 28.0,
+        "precision": 0.833,
+        "recall": 0.472,
+        "f1": 0.602,
+        "w_precision": 0.793,
+        "w_recall": 0.333,
+        "w_f1": 0.469
+      },
+      "count": {
+        "conf": 0.607,
+        "detections_city": 563,
+        "N_hat": 855,
+        "CI95": [
+          663,
+          1129
+        ],
+        "N_eligible": 378,
+        "N_seen_osm": 385,
+        "N_seen_other": 93,
+        "D_eligible": 225,
+        "D_seen_osm": 260,
+        "seen_other_cells": 6972
+      }
+    }
+  },
+  "by_stratum": [
+    {
+      "stratum": "A",
+      "cells": 68,
+      "weight": 1.2,
+      "courts": 101,
+      "detections": 78,
+      "tp": 67,
+      "fp": 11,
+      "fn": 34
+    },
+    {
+      "stratum": "B",
+      "cells": 100,
+      "weight": 5.2,
+      "courts": 29,
+      "detections": 8,
+      "tp": 6,
+      "fp": 2,
+      "fn": 23
+    },
+    {
+      "stratum": "C",
+      "cells": 56,
+      "weight": 39.1,
+      "courts": 0,
+      "detections": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "stratum": "D",
+      "cells": 46,
+      "weight": 188.5,
+      "courts": 0,
+      "detections": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    }
+  ],
+  "agreement_shared_cells": {
+    "cells": 30,
+    "claude_courts": 20,
+    "richard_courts": 22,
+    "matched": 19,
+    "f1_between_annotators": 0.905
+  }
+}
